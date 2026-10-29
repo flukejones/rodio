@@ -287,6 +287,16 @@ pub trait Source: Iterator<Item = Sample> {
         skip::skip_duration(self, duration)
     }
 
+    /// Tries to skip from the current position without decoding discarded samples.
+    ///
+    /// Return `true` after skipping the requested duration, rounded down to complete
+    /// sample frames, or reaching the end. Preserve the current channel position.
+    /// Return `false` without changing the source to use sample-by-sample skipping.
+    /// Unlike [`Source::try_seek`], this operation is relative to the current position.
+    fn try_skip_duration(&mut self, _duration: Duration) -> bool {
+        false
+    }
+
     /// Amplifies the sound by the given value.
     #[inline]
     fn amplify(self, value: Float) -> Amplify<Self>
