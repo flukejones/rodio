@@ -22,6 +22,9 @@ fn do_skip_duration<I>(input: &mut I, mut duration: Duration)
 where
     I: Source,
 {
+    if input.try_skip_duration(duration) {
+        return;
+    }
     while duration > Duration::new(0, 0) {
         if input.current_span_len().is_none() {
             // Sample rate and the amount of channels will be the same till the end.
@@ -164,7 +167,10 @@ where
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
     use std::time::Duration;
+    use std::vec::IntoIter;
 
     use crate::buffer::SamplesBuffer;
     use crate::common::{ChannelCount, SampleRate};
@@ -172,6 +178,61 @@ mod tests {
     use crate::source::Source;
     use crate::Sample;
     use dasp_sample::Sample as DaspSample;
+
+    struct IndexedSource {
+        samples: IntoIter<Sample>,
+        reads: Rc<Cell<usize>>,
+    }
+
+    impl Iterator for IndexedSource {
+        type Item = Sample;
+        fn next(&mut self) -> Option<Self::Item> {
+            self.reads.set(self.reads.get() + 1);
+            self.samples.next()
+        }
+    }
+
+    impl Source for IndexedSource {
+        fn current_span_len(&self) -> Option<usize> {
+            None
+        }
+        fn channels(&self) -> ChannelCount {
+            2.try_into().unwrap()
+        }
+        fn sample_rate(&self) -> SampleRate {
+            2.try_into().unwrap()
+        }
+        fn total_duration(&self) -> Option<Duration> {
+            None
+        }
+        fn try_skip_duration(&mut self, duration: Duration) -> bool {
+            let samples = duration.as_millis() / 500 * 2;
+            if samples != 0 {
+                self.samples.nth(samples as usize - 1);
+            }
+            true
+        }
+    }
+
+    #[test]
+    fn indexed_skip_preserves_relative_channel_position_without_reading_discarded_samples() {
+        let reads = Rc::new(Cell::new(0));
+        let mut source = IndexedSource {
+            samples: vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0].into_iter(),
+            reads: Rc::clone(&reads),
+        };
+        assert_eq!(source.next(), Some(0.0));
+        let output: Vec<_> = source
+            .skip_duration(Duration::from_millis(500))
+            .take(2)
+            .collect();
+        assert_eq!(output, [3.0, 4.0]);
+        assert_eq!(
+            reads.get(),
+            3,
+            "the optimized skip decoded discarded samples"
+        );
+    }
 
     fn test_skip_duration_samples_left(
         channels: ChannelCount,
