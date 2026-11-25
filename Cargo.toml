@@ -127,6 +127,8 @@ rtrb = { version = "0.3.2", optional = true }
 num-rational = "0.4.2"
 
 [dev-dependencies]
+# For devices that report and accept chosen buffer sizes in tests.
+cpal = { version = "0.18", features = ["custom"] }
 quickcheck = "1"
 rstest = "0.26"
 rstest_reuse = "0.7"
